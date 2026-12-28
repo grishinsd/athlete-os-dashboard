@@ -41,9 +41,7 @@ body {
 
 /* Numbers that change or line up in columns keep a fixed width per digit. */
 .num {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "zero" 0;
 }
 
 :focus-visible {

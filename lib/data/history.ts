@@ -118,7 +118,9 @@ function toSession(row: LogRow, extras: SessionExtras): LoggedSession {
 
   const hasStrength = exercises.some((exercise) => exercise.category === "strength");
   const hasRunning = exercises.some((exercise) => exercise.category === "running");
-  const inferred: WorkoutType = hasStrength && hasRunning ? "hybrid" : hasRunning ? "run" : "strength";
+  // Imports are runs; a log with no sets and no plan says nothing else about its kind.
+  const inferred: WorkoutType =
+    hasStrength && hasRunning ? "hybrid" : hasRunning ? "run" : hasStrength ? "strength" : row.external_id !== null ? "run" : "strength";
   const isImported = row.external_id !== null;
 
   return {

@@ -73,9 +73,10 @@ function ExerciseBlock({ exercise }: { exercise: LoggedExercise }) {
         </span>
       </div>
       <ol className="mt-2 space-y-1">
-        {exercise.sets.map((set) => (
+        {exercise.sets.map((set, index) => (
           <li key={set.id} className="flex gap-3 text-sm">
-            <span className="num w-5 shrink-0 text-muted">{set.setNumber}</span>
+            {/* Numbered within the movement; stored set numbers can run on across the session. */}
+            <span className="num w-5 shrink-0 text-muted">{index + 1}</span>
             <span className="num text-ink/90">{setLine(set)}</span>
           </li>
         ))}
@@ -87,7 +88,7 @@ function ExerciseBlock({ exercise }: { exercise: LoggedExercise }) {
 
 function Figure({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div className="min-w-16">
+    <div className="min-w-0">
       <p className="text-xs text-muted">{label}</p>
       <p className="mt-0.5 whitespace-nowrap">
         <span className="num text-sm font-medium text-ink">{value}</span>
@@ -111,9 +112,9 @@ export function SessionCard({ session }: { session: LoggedSession }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl px-4 py-4 text-left hover:bg-raised/40 sm:px-5"
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 rounded-2xl px-4 py-4 text-left hover:bg-raised/40 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_auto]"
       >
-        <div className="min-w-0 flex-1 basis-56">
+        <div className="min-w-0">
           <p className="text-xs text-muted">
             {weekdayDate(localDay)} · <span className="num">{clockTime(session.completedAt)}</span>
           </p>
@@ -125,14 +126,23 @@ export function SessionCard({ session }: { session: LoggedSession }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        {/* The same four figures on every card, so the columns line up down the list. */}
+        <div className="order-3 col-span-2 grid grid-cols-4 gap-x-4 md:order-none md:col-span-1 md:w-[23rem] md:gap-x-6">
           <Figure
             label="Duration"
             value={session.durationMinutes === null ? "—" : String(session.durationMinutes)}
             unit={session.durationMinutes === null ? undefined : "min"}
           />
-          {session.volumeKg > 0 ? <Figure label="Volume" value={integer(session.volumeKg)} unit="kg" /> : null}
-          {session.distanceKm > 0 ? <Figure label="Distance" value={trimmed(session.distanceKm, 2)} unit="km" /> : null}
+          <Figure
+            label="Volume"
+            value={session.volumeKg > 0 ? integer(session.volumeKg) : "—"}
+            unit={session.volumeKg > 0 ? "kg" : undefined}
+          />
+          <Figure
+            label="Distance"
+            value={session.distanceKm > 0 ? trimmed(session.distanceKm, 2) : "—"}
+            unit={session.distanceKm > 0 ? "km" : undefined}
+          />
           <Figure label={session.rpe === null && rpe !== null ? "Set RPE" : "RPE"} value={rpe === null ? "—" : trimmed(rpe)} />
         </div>
 

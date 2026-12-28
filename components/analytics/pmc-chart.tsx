@@ -65,17 +65,24 @@ export function PmcChart({ days, showStatus }: { days: readonly PmcDay[]; showSt
     if (!day) {
       return [];
     }
-    return [
-      { label: "Fitness (CTL)", value: trimmed(day.fitness), colour: CHART.fitness },
-      { label: "Fatigue (ATL)", value: trimmed(day.fatigue), colour: CHART.fatigue },
-      {
+    // Only the series that are switched on, then the day's load.
+    const rows: TooltipRow[] = [];
+    if (visible.fitness) {
+      rows.push({ label: "Fitness (CTL)", value: trimmed(day.fitness), colour: CHART.fitness });
+    }
+    if (visible.fatigue) {
+      rows.push({ label: "Fatigue (ATL)", value: trimmed(day.fatigue), colour: CHART.fatigue });
+    }
+    if (visible.form) {
+      rows.push({
         label: "Form (TSB)",
         value: signed(day.form),
         colour: day.form < OVERREACHING ? CHART.danger : CHART.form,
         detail: showStatus ? formStatusOf(day.form).label : undefined,
-      },
-      { label: "Load", value: trimmed(day.load, 0) },
-    ];
+      });
+    }
+    rows.push({ label: "Load", value: trimmed(day.load, 0) });
+    return rows;
   };
 
   const loadRows = (date: string): TooltipRow[] => {
@@ -95,7 +102,7 @@ export function PmcChart({ days, showStatus }: { days: readonly PmcDay[]; showSt
       aria-labelledby="pmc-title"
       className={cn(
         "flex flex-col",
-        fullscreen && "fixed inset-0 z-50 overflow-y-auto rounded-none border-0 bg-bg p-4 sm:p-6",
+        fullscreen && "fixed inset-0 z-50 m-0 overflow-y-auto rounded-none border-0 bg-bg p-4 sm:p-6",
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
