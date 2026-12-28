@@ -1,79 +1,44 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { useId } from "react";
-
 import { COLOUR_TONE } from "@/components/overview/coach-briefing";
+import { ReadinessOrb } from "@/components/ReadinessOrb";
 import { Card, CardTitle, Chip, ErrorState, Notice, Skeleton, Stat } from "@/components/ui";
 import { COLOUR_GUIDANCE, COLOUR_LABEL, colourFor, compareToBaseline, signed, trimmed } from "@/lib/analytics";
-import { weekdayDate } from "@/lib/dates";
+import { compositeReadiness, type CompositeReadiness } from "@/lib/readiness";
+import { shortDate, weekdayDate } from "@/lib/dates";
 import type { Loadable } from "@/hooks/use-loadable";
-import type { DayColour, HrvBaseline, Readiness } from "@/lib/types";
+import type { HrvBaseline, Readiness } from "@/lib/types";
 
-const ZONE_COLOUR: Record<DayColour, string> = {
-  green: "var(--color-primary)",
-  yellow: "var(--color-caution)",
-  red: "var(--color-danger)",
-  unknown: "var(--color-line-strong)",
-};
-
-const SIZE = 240;
-const CENTRE = SIZE / 2;
-const RADIUS = 100;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-
-function Orb({ score, colour, caption }: { score: number | null; colour: DayColour; caption: string }) {
-  const reduceMotion = useReducedMotion();
-  const gradientId = useId();
-  const stroke = ZONE_COLOUR[colour];
-  const fraction = score === null ? 0 : Math.max(0, Math.min(100, score)) / 100;
-  const label =
-    score === null ? "No recovery score" : `Recovery ${Math.round(score)} percent. ${COLOUR_LABEL[colour]}.`;
-
+/** The four parts of the composite readiness score, each with its share and its own 0 to 100 value. */
+function ReadinessParts({ readiness }: { readiness: CompositeReadiness }) {
+  const available = readiness.parts.reduce((total, part) => total + (part.score === null ? 0 : part.weight), 0);
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[240px]">
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={label} className="size-full">
-        <defs>
-          <radialGradient id={gradientId} cx="50%" cy="42%" r="60%">
-            <stop offset="0%" stopColor={stroke} stopOpacity="0.34" />
-            <stop offset="70%" stopColor={stroke} stopOpacity="0.08" />
-            <stop offset="100%" stopColor={stroke} stopOpacity="0.02" />
-          </radialGradient>
-        </defs>
-        <motion.circle
-          cx={CENTRE}
-          cy={CENTRE}
-          r={82}
-          fill={`url(#${gradientId})`}
-          initial={false}
-          animate={reduceMotion ? { scale: 1 } : { scale: [1, 1.045, 1] }}
-          transition={reduceMotion ? { duration: 0 } : { duration: 6, repeat: Infinity, ease: "easeInOut" }}
-        />
-        <circle cx={CENTRE} cy={CENTRE} r={RADIUS} fill="none" stroke="var(--color-raised)" strokeWidth={12} />
-        <motion.circle
-          cx={CENTRE}
-          cy={CENTRE}
-          r={RADIUS}
-          fill="none"
-          stroke={stroke}
-          strokeWidth={12}
-          strokeLinecap="round"
-          strokeDasharray={CIRCUMFERENCE}
-          transform={`rotate(-90 ${CENTRE} ${CENTRE})`}
-          initial={{ strokeDashoffset: reduceMotion ? CIRCUMFERENCE * (1 - fraction) : CIRCUMFERENCE }}
-          animate={{ strokeDashoffset: CIRCUMFERENCE * (1 - fraction) }}
-          transition={{ duration: reduceMotion ? 0 : 1.1, ease: [0.22, 1, 0.36, 1] }}
-        />
-      </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" aria-hidden>
-        <p className="flex items-baseline">
-          <span className="num text-6xl font-medium tracking-tight text-ink">
-            {score === null ? "—" : Math.round(score)}
-          </span>
-          {score === null ? null : <span className="num ml-0.5 text-xl text-muted">%</span>}
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs text-muted">Readiness is built from</p>
+        <p className="text-xs text-muted">
+          <span className="num text-ink">{readiness.used}</span> of <span className="num">4</span> signals
         </p>
-        <p className="mt-1 text-xs text-muted">{caption}</p>
       </div>
+      <ul className="mt-3 space-y-2.5">
+        {readiness.parts.map((part) => (
+          <li key={part.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+            <span className="truncate text-sm text-ink">
+              {part.label}
+              <span className="num ml-1.5 text-xs text-muted">
+                {part.score === null || available === 0 ? "no reading" : `${Math.round((part.weight / available) * 100)}%`}
+              </span>
+            </span>
+            <span className="num text-sm font-medium text-ink">{part.score === null ? "\u2014" : Math.round(part.score)}</span>
+            <span className="col-span-2 h-1 overflow-hidden rounded-full bg-raised" aria-hidden>
+              <span
+                className="block h-full rounded-full bg-line-strong"
+                style={{ width: `${part.score === null ? 0 : part.score}%` }}
+              />
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -193,7 +158,7 @@ export function RecoveryOrb({
       {state.status === "loading" ? (
         <div className="mt-5 space-y-5" aria-busy="true">
           <span className="sr-only">Loading recovery data</span>
-          <Skeleton className="mx-auto aspect-square w-full max-w-[240px] rounded-full" />
+          <Skeleton className="mx-auto aspect-square w-full max-w-[280px] rounded-full" />
           <Skeleton className="h-14 w-full" />
           <Skeleton className="h-12 w-full" />
         </div>
@@ -203,7 +168,7 @@ export function RecoveryOrb({
 
       {state.status === "ready" && !state.data.reading ? (
         <div className="mt-5">
-          <Orb score={null} colour="unknown" caption="WHOOP recovery" />
+          <ReadinessOrb recovery={null} readiness={null} />
           <p className="mt-5 text-base font-medium text-ink">No recovery data in the last 30 days</p>
           <p className="mt-1 text-sm text-muted">
             Open the Athlete OS mobile app and sync WHOOP and Garmin. Readings appear here after the sync.
@@ -213,10 +178,19 @@ export function RecoveryOrb({
 
       {state.status === "ready" && state.data.reading ? (
         <div className="mt-5">
-          <Orb
-            score={state.data.reading.recoveryScore}
-            colour={colourFor(state.data.reading.recoveryScore)}
-            caption={state.data.isToday ? "WHOOP recovery" : `Recovery on ${weekdayDate(state.data.reading.date)}`}
+          <ReadinessOrb
+            recovery={state.data.reading.recoveryScore}
+            readiness={compositeReadiness(state.data.reading, state.data.hrvBaseline).score}
+            caption={state.data.isToday ? "Readiness" : `Readiness on ${shortDate(state.data.reading.date)}`}
+            detail={
+              state.data.reading.recoveryScore === null ? (
+                "No WHOOP recovery"
+              ) : (
+                <>
+                  WHOOP recovery <span className="num">{Math.round(state.data.reading.recoveryScore)}%</span>
+                </>
+              )
+            }
           />
 
           {state.data.isToday ? (
@@ -229,6 +203,10 @@ export function RecoveryOrb({
               mobile app to update.
             </Notice>
           )}
+
+          <div className="mt-5 border-t border-line pt-5">
+            <ReadinessParts readiness={compositeReadiness(state.data.reading, state.data.hrvBaseline)} />
+          </div>
 
           <div className="mt-5 border-t border-line pt-5">
             <HrvAgainstBaseline value={state.data.reading.hrvRmssd} baseline={state.data.hrvBaseline} />

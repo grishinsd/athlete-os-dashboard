@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { colourFor, compareToBaseline, formStatusOf, hrvBaselineFor, pearson, trailingMean } from "../lib/analytics";
 import { getDailyBrief, parseDailyBrief } from "../lib/data/coach";
@@ -29,11 +29,13 @@ import {
 } from "../lib/data/plan";
 import { getCachedPmc, getPmcHistory, recalculatePmc } from "../lib/data/pmc";
 import { getReadiness, getRecoveryHistory } from "../lib/data/recovery";
+import { getTraining } from "../lib/data/training";
 import { addDays, localIsoDate } from "../lib/dates";
 import { DataError } from "../lib/errors";
 import { prescriptionOf } from "../lib/format";
 import type { Db } from "../lib/supabase";
 import type { Database, RecoveryDay } from "../lib/types";
+import { moduleChecks } from "./module-checks";
 
 const NOBODY = "00000000-0000-0000-0000-000000000000";
 
@@ -232,7 +234,13 @@ async function anonymousChecks(db: Db, today: string): Promise<void> {
   await expectRefused("getWorkoutHistory without sample sessions, second page", () => getWorkoutHistory(db, { includeSample: false, offset: 20 }), refused);
   await expectRefused("function ai-coach-daily-brief  getDailyBrief", () => getDailyBrief(db, today), ["401", "403"]);
 
+  await expectRefused("workout_logs + exercise_logs + profiles  getTraining", () => getTraining(db, NOBODY, 180, today), refused);
+
   // Optional parts of the newer schema: reported, never a failure.
+  const vert = await (db as unknown as SupabaseClient).from("exercise_logs").select("id, elevation_gain_m").limit(1);
+  console.log(
+    `  info  exercise_logs.elevation_gain_m (vert chart): ${vert.error?.code === "42501" ? "present" : `not in the live schema yet (${vert.error?.code ?? "?"})`}`,
+  );
   const notes = await db.from("exercise_logs").select("workout_log_id, exercise_id, set_number, notes").limit(1);
   const metcons = await db.from("metcon_logs").select("id, workout_log_id, position, title, format").limit(1);
   console.log(
@@ -290,6 +298,12 @@ async function signedInChecks(db: Db, email: string, password: string, today: st
     () => getWorkoutHistory(db),
     (value) => `${value.sessions.length} sessions, ${value.sessions.reduce((total, session) => total + session.setCount, 0)} sets, more: ${value.hasMore}`,
   );
+  await attempt(
+    "getTraining",
+    () => getTraining(db, athleteId, 180, today),
+    (value) =>
+      `${value.sessions.length} sessions, ${value.sessions.filter((session) => session.runs.length > 0).length} with runs, zones ${value.profile.hrZones ? "set" : "not set"}, elevation column ${value.hasElevationColumn ? "present" : "absent"}`,
+  );
   await attempt("getWorkoutHistory without sample sessions", () => getWorkoutHistory(db, { includeSample: false }), (value) => `${value.sessions.length} sessions`);
   if (process.env.ATHLETE_OS_BRIEF === "1") {
     await attempt("getDailyBrief", () => getDailyBrief(db, today), (value) => `colour ${value.colour}, coach ${value.coach.status}`);
@@ -311,6 +325,7 @@ async function main(): Promise<void> {
   console.log(`Athlete OS dashboard data check, ${today}`);
 
   pureChecks();
+  moduleChecks(check);
 
   const anonymous: Db = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   await anonymousChecks(anonymous, today);

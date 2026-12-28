@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, History, LayoutDashboard, LogOut } from "lucide-react";
+import { Activity, CalendarClock, HeartPulse, History, LayoutDashboard, LogOut, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -10,9 +10,12 @@ import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/cn";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/analytics", label: "Analytics", icon: Activity },
-  { href: "/history", label: "History", icon: History },
+  { href: "/", label: "Overview", short: "Overview", icon: LayoutDashboard },
+  { href: "/analytics", label: "Analytics", short: "Analytics", icon: Activity },
+  { href: "/performance", label: "Performance", short: "Perform", icon: TrendingUp },
+  { href: "/healthspan", label: "Healthspan", short: "Health", icon: HeartPulse },
+  { href: "/stress-calendar", label: "Calendar stress", short: "Stress", icon: CalendarClock },
+  { href: "/history", label: "History", short: "History", icon: History },
 ] as const;
 
 function Wordmark({ className }: { className?: string }) {
@@ -223,22 +226,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Tab bar, small screens */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        {NAV.map(({ href, label, icon: Icon }) => {
+        {NAV.map(({ href, label, short, icon: Icon }) => {
           const current = isCurrent(pathname, href);
           return (
             <Link
               key={href}
               href={href}
+              aria-label={label}
               aria-current={current ? "page" : undefined}
               className={cn(
-                "flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium",
+                "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-medium",
                 current ? "text-primary" : "text-muted",
               )}
             >
               <Icon aria-hidden className="size-5" />
-              {label}
+              {short}
             </Link>
           );
         })}
