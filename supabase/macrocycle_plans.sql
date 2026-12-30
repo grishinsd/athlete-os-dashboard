@@ -27,4 +27,9 @@ drop policy if exists "macrocycle_plans_delete_own" on public.macrocycle_plans;
 create policy "macrocycle_plans_delete_own" on public.macrocycle_plans
   for delete to authenticated using (auth.uid() = user_id);
 
+-- A new table in the public schema is given references, trigger and truncate
+-- for these roles by the project's default privileges. The dashboard needs
+-- none of them, and the project's other tables do not have them.
+revoke references, trigger, truncate on public.macrocycle_plans from anon, authenticated;
+
 grant select, insert, update, delete on public.macrocycle_plans to authenticated;
