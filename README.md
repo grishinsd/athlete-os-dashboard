@@ -1,6 +1,6 @@
 # Athlete OS Dashboard
 
-Web dashboard for Athlete OS: today's coach briefing and readiness orb, the fitness-fatigue chart, recovery trends, workout cost and aerobic efficiency, a biological-age estimate with longevity levers, a calendar stress analyser and workout history. It reads the same Supabase project as the mobile app and is dark-mode only.
+Web dashboard for Athlete OS: today's coach briefing and readiness orb, the fitness-fatigue chart, recovery trends, workout cost and aerobic efficiency, a 4-week block comparison, a macrocycle planner with a fitness projection, a biological-age estimate with longevity levers, a calendar stress analyser and workout history. It reads the same Supabase project as the mobile app and is dark-mode only.
 
 Built with Next.js 15 (App Router), TypeScript, Tailwind CSS 4, Recharts, HTML canvas and `@supabase/supabase-js`.
 
@@ -31,6 +31,8 @@ Open http://localhost:3000 and sign in with the same email and password as the A
 | `/analytics` | Performance Management Chart (CTL, ATL, TSB) over 30, 60 or 90 days, daily load | RPC `calculate_pmc_metrics`, falling back to `fitness_fatigue_logs` |
 | `/analytics` | HRV trend with 7-day and 30-day means; sleep performance against Body Battery | `recovery_logs` |
 | `/performance` | Workout cost (day strain against next-morning HRV drop), aerobic efficiency of Zone 2 runs, weekly distance, weekly and cumulative vert | `recovery_logs`, `workout_logs`, `exercise_logs`, `profiles` |
+| `/benchmarks` | Two 4-week blocks side by side: estimated 1RM against average RPE per lift, Zone 2 pace and efficiency, tonnage, distance and strain | `workout_logs`, `exercise_logs`, `exercises`, `recovery_logs`, `profiles`, `workout_plans` |
+| `/planner` | Target events, training blocks on a timeline and projected fitness (CTL) and form on race day | RPC `calculate_pmc_metrics`, optional table `macrocycle_plans`, browser storage |
 | `/healthspan` | Biological age from nine inputs and the top 3 longevity levers | `recovery_logs`, `workout_logs`, `profiles`, plus values typed on the page |
 | `/stress-calendar` | Calendar events ranked by next-morning HRV, sleep and resting HR, with day strain taken out | An `.ics` file read in the browser, `recovery_logs` |
 | `/history` | Logged sessions with volume, distance, RPE, sets, metcons and notes | `workout_logs`, `exercise_logs`, `metcon_logs` |
@@ -66,19 +68,34 @@ For each event day the next morning's HRV (against its trailing 30-day mean), sl
 - Aerobic efficiency is speed (metres per minute) divided by average heart rate, for runs of 2 km or more at or under the top of Zone 2 from the profile's zones (else 89% of threshold HR, else 78% of maximum HR). Power is not stored, so it is pace based.
 - Vert needs an optional numeric column `exercise_logs.elevation_gain_m` (metres). The mobile app does not write it yet; until it exists the card says so. The page looks for the column once per browser session, which shows as one refused request in the browser console.
 
+### Benchmarks
+
+- A block is four weeks, Monday to Sunday. Blocks line up with the start of the active workout plan, or with the current week when there is none, and go back 56 weeks. The page opens on the latest finished block against the one before it; any two can be chosen.
+- Strength: the best estimated one-rep max of each block per lift, Epley (`weight × (1 + reps / 30)`), from sets of 1 to 12 reps with a weight. It is shown beside the average RPE logged for that lift; a set without RPE uses the session RPE and is marked. A change within 1% counts as no change, and an RPE change under 0.5 as the same effort. Only lifts logged in both blocks are compared.
+- Aerobic efficiency: runs of 2 km or more at or under the top of Zone 2, the same rule as the Performance page. Average pace is total time over total distance; the efficiency factor is metres per minute per heartbeat.
+- Volume and load: lifting tonnage (weight × reps; bodyweight sets carry none), running distance, and average WHOOP day strain, each with the net change and a week-by-week chart.
+
+### Planner
+
+- Events have a name, type, date, optional target fitness and a priority. The main event is the next A event, or the next event of any priority when there is no A.
+- Blocks are Base, Build, Peak, Deload and Taper, each with a length in weeks and a fitness change per week (defaults +2, +3.5, +1, 0 and -2.5). They run back to back from the plan's start date. "Auto-plan" lays out blocks from this week's Monday to the main event, ending with a taper in race week, and asks before replacing existing blocks.
+- Projection (`lib/planner.ts`): it starts from today's measured CTL, or a value typed in. Inside a block CTL moves by the weekly figure spread evenly over seven days; outside any block it stays flat. With the 42-day constant the daily load that produces a weekly change `r` is `CTL + 6 × r`, never below zero, so fitness cannot fall faster than complete rest allows. Fatigue (ATL, 7 days) and form (TSB) follow from that load. Real weeks have hard and easy days, so form on a single day is a guide.
+- Saving: the plan is kept in this browser's local storage. To keep it in the account as well, run `supabase/macrocycle_plans.sql` once in the Supabase SQL editor; it adds one table with row level security and changes nothing else. With the table in place the page saves to both and the newer copy wins. Until then the page looks for the table once per browser session, which shows as one refused request in the browser console.
+
 ## Data check
 
-`npm run test:data` runs without credentials. As an anonymous visitor a correct query is refused with Postgres code `42501`; a wrong table, column or relationship fails with a different code, and the script reports that as a failure. It also checks the calculations (including the calendar parser, the calendar stress ranking, the healthspan model and the performance maths, in `scripts/module-checks.ts`) and that the browser is allowed to call the project from `http://localhost:3000`.
+`npm run test:data` runs without credentials. As an anonymous visitor a correct query is refused with Postgres code `42501`; a wrong table, column or relationship fails with a different code, and the script reports that as a failure. It also checks the calculations (including the calendar parser, the calendar stress ranking, the healthspan model and the performance maths, in `scripts/module-checks.ts`, and the planner projection and block comparison, in `scripts/planner-checks.ts`) and that the browser is allowed to call the project from `http://localhost:3000`.
 
 To read real data as well, set `ATHLETE_OS_EMAIL` and `ATHLETE_OS_PASSWORD` in the environment for that one run. Only row counts are printed. Add `ATHLETE_OS_BRIEF=1` to include the coach briefing (one language-model call).
 
 ## Layout
 
 ```
-app/            routes: / , /analytics , /performance , /healthspan , /stress-calendar , /history
+app/            routes: / , /analytics , /performance , /benchmarks , /planner , /healthspan , /stress-calendar , /history
 components/     app shell, UI primitives, and one folder per page
 hooks/          useLoadable (loading, error, ready, reload)
 lib/            Supabase client, auth, types, dates, calculations
 lib/data/       one file per data area; every function takes the client first
-scripts/        test-supabase.ts, module-checks.ts
+scripts/        test-supabase.ts, module-checks.ts, planner-checks.ts
+supabase/       macrocycle_plans.sql (optional table for the planner)
 ```

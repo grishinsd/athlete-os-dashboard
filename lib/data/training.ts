@@ -13,16 +13,20 @@ const PAGE_SIZE = 500;
 const MAX_PAGES = 20;
 
 const LOG_COLUMNS =
-  "id, completed_at, duration_minutes, perceived_exertion_rpe, external_id, is_sample, planned_workouts(workout_type), exercise_logs(id, distance_km, avg_pace, avg_hr, exercises(category))";
+  "id, completed_at, duration_minutes, perceived_exertion_rpe, external_id, is_sample, planned_workouts(workout_type), exercise_logs(id, exercise_id, weight_kg, reps_completed, rpe, distance_km, avg_pace, avg_hr, exercises(title, category))";
 
 type Embedded<T> = T | T[] | null;
 
 type SetRow = {
   id: string;
+  exercise_id: string;
+  weight_kg: number | null;
+  reps_completed: number | null;
+  rpe: number | null;
   distance_km: number | null;
   avg_pace: number | null;
   avg_hr: number | null;
-  exercises: Embedded<{ category: ExerciseCategory }>;
+  exercises: Embedded<{ title: string; category: ExerciseCategory }>;
 };
 
 type LogRow = {
@@ -47,6 +51,16 @@ export type RunSegment = {
   elevationGainM: number | null;
 };
 
+/** One logged strength set that has both a weight and a rep count. */
+export type LiftSet = {
+  exerciseId: string;
+  title: string;
+  weightKg: number;
+  reps: number;
+  /** Set RPE, 1-10, when the athlete logged one. */
+  rpe: number | null;
+};
+
 export type TrainingSession = {
   id: string;
   /** The athlete's local calendar day of `completedAt`. */
@@ -61,6 +75,8 @@ export type TrainingSession = {
   runs: RunSegment[];
   /** Minutes of strength work: the whole session, less the run time of a hybrid session. */
   strengthMinutes: number;
+  /** Weighted strength sets. Bodyweight sets have no weight and are left out. */
+  lifts: LiftSet[];
 };
 
 export type AthleteProfile = {
@@ -97,6 +113,7 @@ function startOfLocalDay(isoDate: string): string {
 function toSession(row: LogRow, elevation: Map<string, number>): TrainingSession {
   const sets = row.exercise_logs ?? [];
   const runs: RunSegment[] = [];
+  const lifts: LiftSet[] = [];
   let hasStrength = false;
   let hasRunning = false;
   let distanceKm = 0;
@@ -107,6 +124,17 @@ function toSession(row: LogRow, elevation: Map<string, number>): TrainingSession
       hasRunning = true;
     } else {
       hasStrength = true;
+      const weight = set.weight_kg === null || set.weight_kg === undefined ? 0 : Number(set.weight_kg);
+      const reps = set.reps_completed === null || set.reps_completed === undefined ? 0 : Number(set.reps_completed);
+      if (weight > 0 && reps > 0) {
+        lifts.push({
+          exerciseId: set.exercise_id ?? one(set.exercises)?.title ?? "exercise",
+          title: one(set.exercises)?.title ?? "Exercise",
+          weightKg: weight,
+          reps,
+          rpe: set.rpe === null || set.rpe === undefined ? null : Number(set.rpe),
+        });
+      }
     }
     const distance = set.distance_km === null ? 0 : Number(set.distance_km);
     if (distance > 0) {
@@ -146,6 +174,7 @@ function toSession(row: LogRow, elevation: Map<string, number>): TrainingSession
     distanceKm,
     runs,
     strengthMinutes,
+    lifts,
   };
 }
 

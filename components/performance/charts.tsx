@@ -54,7 +54,7 @@ const KINDS: readonly DayKind[] = ["run", "strength", "hybrid", "none"];
  * and passes `active` and `payload`; `describe` turns the hovered point into a
  * title and rows.
  */
-function DatumTooltip<T>({
+export function DatumTooltip<T>({
   active,
   payload,
   describe,
@@ -88,7 +88,7 @@ function DatumTooltip<T>({
   );
 }
 
-function ChartFrame({ children, label }: { children: React.ReactElement; label: string }) {
+export function ChartFrame({ children, label }: { children: React.ReactElement; label: string }) {
   return (
     <div className="relative mt-4 h-[280px]" role="img" aria-label={label}>
       <div className="absolute inset-0">

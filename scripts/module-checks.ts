@@ -1,6 +1,6 @@
 /**
  * Checks for the calculations behind the orb, Healthspan, Calendar stress and
- * Performance pages. They need no network and no account; `npm run test:data`
+ * Performance pages, followed by the Planner and Benchmarks checks. They need no network and no account; `npm run test:data`
  * runs them before the Supabase checks.
  */
 import { ORB_COLOR, orbColorFor } from "../components/ReadinessOrb";
@@ -14,6 +14,7 @@ import { costTrend, efficiencySeries, weekStartOf, weeklyVolume, workoutCost, zo
 import { compositeReadiness } from "../lib/readiness";
 import { interpolate, linearFit } from "../lib/stats";
 import type { RecoveryDay } from "../lib/types";
+import { benchmarkChecks, plannerChecks } from "./planner-checks";
 
 type Check = (name: string, condition: boolean, detail?: string) => void;
 
@@ -49,6 +50,7 @@ function session(date: string, values: Partial<TrainingSession> = {}): TrainingS
     distanceKm: 0,
     runs: [],
     strengthMinutes: 0,
+    lifts: [],
     ...values,
   };
 }
@@ -476,4 +478,8 @@ export function moduleChecks(check: Check): void {
   calendarFile(check);
   console.log("\nCalendar stress");
   calendarStress(check);
+  console.log("\nPlanner");
+  plannerChecks(check);
+  console.log("\nBenchmarks");
+  benchmarkChecks(check);
 }
